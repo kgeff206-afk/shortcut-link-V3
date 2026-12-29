@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shortcut Maker</title>
+<link rel="icon" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-192.png">
+<script>
+const q=new URLSearchParams(location.search);
+function clean(v){try{if(!/^https?:\/\//i.test(v))v='https://'+v;const u=new URL(v);return u.hostname.includes('.')?u.href:null}catch{return null}}
+const target=q.get('u')&&clean(q.get('u'));
+const name=(q.get('n')||(target?new URL(target).hostname.replace(/^www\./,''):'')).slice(0,40);
+if(target){
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)location.replace(target);
+  const m=document.createElement('link');m.rel='manifest';
+  m.href='/api/manifest?'+new URLSearchParams({u:target,n:name});document.head.append(m);
+  document.title=name;
+  const icon='/api/icon?'+new URLSearchParams({u:target,s:192});
+  document.querySelectorAll('link[rel=icon],link[rel=apple-touch-icon]').forEach(l=>l.href=icon);
+  addEventListener('DOMContentLoaded',()=>document.querySelector('.tile').src=icon);
+}
+let deferred;addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e});
+</script>
+<style>
+:root{color-scheme:light dark;--bg:#e8eefc;--card:#fff;--ink:#14214a;--blue:#2447d8;--line:#b9c6ee}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1733;--card:#1a2550;--ink:#eef2ff;--blue:#7d97ff;--line:#3a4a86}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;padding:32px 20px}
+main{max-width:440px;margin:auto}
+h1{font-size:2rem;line-height:1.15;margin:16px 0}
+.tile{width:72px;height:72px;border-radius:18px;display:block}
+label{display:block;margin-top:16px;font-weight:600}
+input,button{width:100%;font:inherit;border-radius:10px;padding:14px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+button{margin-top:12px;background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:700;cursor:pointer}
+button.alt{background:var(--card);color:var(--ink);border-color:var(--line)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+p{overflow-wrap:anywhere}
+</style></head><body><main>
+<img class="tile" src="/icon-192.png" alt="">
+
+<section id="make" hidden>
+  <h1>Turn any website into a shortcut link</h1>
+  <form id="f">
+    <label for="url">Website link</label><input id="url" placeholder="example.com" required>
+    <label for="nm">Shortcut name</label><input id="nm" placeholder="My Site" maxlength="40">
+    <button>Create link</button>
+  </form>
+  <div id="out" hidden><label for="res">Your share link</label><input id="res" readonly><button id="copy" class="alt">Copy link</button></div>
+  <p id="err" role="alert"></p>
+</section>
+
+<section id="get" hidden>
+  <h1 id="title"></h1>
+  <p>This shortcut opens <strong id="dest"></strong></p>
+  <button id="install">Download as app (PWA)</button>
+  <button id="file" class="alt">Download browser shortcut</button>
+  <p id="help" role="status"></p>
+  <p><a id="go" hidden>Open the website</a></p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+if(!target){
+  $('make').hidden=false;
+  $('f').onsubmit=e=>{e.preventDefault();const u=clean($('url').value.trim());
+    $('err').textContent=u?'':'Enter a valid website link, like example.com';$('out').hidden=!u;
+    if(u){$('res').value=location.origin+'/?'+new URLSearchParams({u,n:$('nm').value.trim()});$('copy').textContent='Copy link'}};
+  $('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('res').value);$('copy').textContent='Copied'}catch{$('res').select()}};
+}else{
+  $('get').hidden=false;$('title').textContent='Get the '+name+' shortcut';$('dest').textContent=target;
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(navigator.maxTouchPoints>1&&/Mac/.test(ua)),android=/Android/.test(ua),mac=!ios&&/Mac/.test(ua);
+  $('install').onclick=async()=>{
+    if(deferred){deferred.prompt();await deferred.userChoice;deferred=null;return}
+    $('help').textContent=ios?'In Safari, tap Share, then “Add to Home Screen”.'
+      :android?'In Chrome, tap the ⋮ menu, then “Add to Home screen”, and pick “Install” or “Create shortcut” if asked. If you opened this inside WhatsApp or another app, choose “Open in Chrome” first.'
+      :'In Chrome, open the ⋮ menu, choose “Cast, save and share”, then “Install page as app” or “Create shortcut”.';
+  };
+  $('file').onclick=()=>{
+    if(ios||android){
+      $('help').textContent=ios?'Tap “Open the website” below. In Safari, tap Share, then “Add to Home Screen”. If you see “Open as Web App”, turn it off.'
+        :'Tap “Open the website” below. In Chrome, tap the ⋮ menu, then “Add to Home screen” and choose “Create shortcut” if asked.';
+      $('go').href=target;$('go').hidden=false;return}
+    const esc=target.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+    const body=mac?`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>URL</key><string>${esc}</string></dict></plist>`:`[InternetShortcut]\r\nURL=${target}\r\n`;
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'application/octet-stream'}));
+    a.download=(name.replace(/[\\/:*?"<>|]/g,'').trim()||'shortcut')+(mac?'.webloc':'.url');a.click();
+    $('help').textContent='Downloaded. Move the file to your desktop and double-click it.';
+  };
+}
+</script></body></html>
